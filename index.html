@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bardcore Quiz</title>
+<meta name="theme-color" content="#1d140c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎻</text></svg>">
+<style>
+  :root {
+    --bg: #1d140c; --panel: #2c2015; --panel2: #3a2a1b; --ink: #f4e7cf; --muted: #c2aa86;
+    --gold: #e0b34a; --red: #b9473a; --green: #6fae5a; --line: #5a432b;
+    --font: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; }
+  body { min-height: 100vh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 2rem; margin: 8px 0 4px; color: var(--gold); text-align: center; letter-spacing: .03em; }
+  h2 { font-size: 1.3rem; margin: 18px 0 8px; color: var(--gold); }
+  .sub { text-align: center; color: var(--muted); margin: 0 0 18px; font-style: italic; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 12px 0; }
+  button, .btn { font: inherit; font-size: 1.05rem; border: 0; border-radius: 10px; padding: 12px 16px; cursor: pointer;
+    background: var(--gold); color: #24180c; font-weight: bold; text-decoration: none; display: inline-block; text-align: center; }
+  button.secondary, .btn.secondary { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); font-weight: normal; }
+  button.danger { background: var(--red); color: #fff; }
+  button.small { padding: 6px 10px; font-size: .9rem; }
+  button:disabled { opacity: .45; cursor: default; }
+  .wide { width: 100%; display: block; margin: 8px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > .grow { flex: 1; min-width: 0; }
+  input, textarea { font: inherit; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: #1a120a; color: var(--ink); font-size: 1.05rem; }
+  textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; min-height: 220px; }
+  label { display: block; margin: 10px 0 4px; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: .85rem; }
+  .center { text-align: center; }
+  .big { font-size: 2.2rem; font-weight: bold; color: var(--gold); letter-spacing: .15em; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); margin: 3px; }
+  .ok { color: var(--green); } .bad { color: var(--red); }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { padding: 7px 5px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: normal; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .guess { word-break: break-word; }
+  .toggle { cursor: pointer; user-select: none; }
+  .status { position: fixed; bottom: calc(6px + env(safe-area-inset-bottom)); right: 8px; font-size: .75rem; padding: 3px 8px; border-radius: 99px; background: var(--panel2); z-index: 10; }
+  .status.on { color: var(--green); } .status.off { color: var(--red); }
+  .player-wrap { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; overflow: hidden; }
+  .player-wrap iframe, .player-wrap #yt { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cover { position: absolute; inset: 0; background: radial-gradient(circle, #3a2a1b, #120b05); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; z-index: 2; }
+  .cover .note { font-size: 3rem; }
+  .timer { font-size: 2.4rem; font-weight: bold; text-align: center; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .field { margin: 12px 0; }
+  .field .row input { flex: 1; }
+  .locked { padding: 12px; border-radius: 10px; background: var(--panel2); border: 1px dashed var(--line); }
+  .err { background: #4a1d17; border: 1px solid var(--red); padding: 10px; border-radius: 10px; margin: 10px 0; }
+  .qr { background: #fff; padding: 10px; border-radius: 10px; display: inline-block; }
+  .qr svg, .qr img { display: block; width: 220px; height: 220px; }
+  .fast { color: var(--gold); }
+  .hidden { display: none !important; }
+  .podium li { font-size: 1.2rem; margin: 6px 0; }
+  a { color: var(--gold); }
+</style>
+</head>
+<body>
+<div id="status" class="status hidden"></div>
+<main>
+  <div id="hosthead"></div>
+  <div id="ytbox" class="player-wrap hidden">
+    <div id="yt"></div>
+    <div id="cover" class="cover">
+      <div class="note">🎵</div>
+      <div class="muted">Song läuft – Video versteckt</div>
+      <button class="small secondary" onclick="H.showVideo=true;updateVideoBox()">Video zeigen</button>
+    </div>
+  </div>
+  <div id="ythint" class="err hidden">Der Song startet nicht von selbst? Tippe einmal direkt aufs Video.</div>
+  <div id="yterr" class="err hidden">Dieses Video darf nicht eingebettet werden. Nutze „In YouTube öffnen“ oder überspringe den Song.</div>
+  <div id="app"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script>
+"use strict";
+/* ======================================================================
+   Bardcore Quiz – ein Handy (Host) spielt die Songs, alle anderen raten.
+   Kein eigener Server nötig: Host und Spieler reden über einen öffentlichen
+   MQTT-Broker (WebSocket). Der Host hält den gesamten Spielstand.
+   ====================================================================== */
+
+const MAX_PLAYERS = 20;
+const DEFAULT_BROKER = "wss://broker.hivemq.com:8884/mqtt";
+const FIELDS = ["title", "artist", "album"];
+const FIELD_LABEL = { title: "Titel", artist: "Interpret", album: "Album" };
+const params = new URLSearchParams(location.search);
+const BROKER = params.get("broker") || DEFAULT_BROKER;
+const app = document.getElementById("app");
+
+/* ---------------- kleine Helfer ---------------- */
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) {
+    if (k == null || k === false) continue;
+    e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return e;
+}
+function render(...nodes) { app.replaceChildren(...nodes); }
+function rid(n, chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789") {
+  const a = crypto.getRandomValues(new Uint32Array(n));
+  return Array.from(a, x => chars[x % chars.length]).join("");
+}
+function secs(ms) { return (ms / 1000).toFixed(1).replace(".", ",") + " s"; }
+function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+function setStatus(online) {
+  const s = document.getElementById("status");
+  s.classList.remove("hidden");
+  s.className = "status " + (online ? "on" : "off");
+  s.textContent = online ? "● verbunden" : "● getrennt – verbinde neu…";
+}
+
+/* ---------------- Antwort-Vergleich (tolerant) ---------------- */
+function norm(s) {
+  return String(s || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss").replace(/&/g, " and ").replace(/\bund\b/g, " and ")
+    .replace(/\(.*?\)|\[.*?\]/g, " ")
+    .replace(/\b(feat|ft|featuring)\b.*$/g, " ")
+    .replace(/^\s*(the|die|der|das)\s+/, "")
+    .replace(/[^a-z0-9]+/g, "");
+}
+function lev(a, b) {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i), cur = new Array(n + 1);
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n];
+}
+function matches(guess, answer) {
+  const g = norm(guess);
+  if (!g) return false;
+  return String(answer || "").split(";").some(alt => {
+    const a = norm(alt);
+    if (!a) return false;
+    if (g === a) return true;
+    if (a.length >= 4 && lev(g, a) <= Math.floor(a.length * 0.2)) return true;
+    const [s, l] = g.length < a.length ? [g, a] : [a, g];
+    return s.length >= 5 && l.includes(s) && s.length / l.length >= 0.6;
+  });
+}
+
+/* ---------------- YouTube-Link parsen ---------------- */
+function parseYouTube(url) {
+  url = String(url || "").trim();
+  let id = null, start = 0;
+  try {
+    const u = new URL(url.startsWith("http") ? url : "https://" + url);
+    if (u.hostname.includes("youtu.be")) id = u.pathname.slice(1).split("/")[0];
+    else if (u.pathname.startsWith("/shorts/") || u.pathname.startsWith("/embed/") || u.pathname.startsWith("/live/")) id = u.pathname.split("/")[2];
+    else id = u.searchParams.get("v");
+    const t = u.searchParams.get("t") || u.searchParams.get("start");
+    if (t) {
+      const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+      if (m) start = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+    }
+  } catch {}
+  if (!id && /^[\w-]{11}$/.test(url)) id = url;
+  return id && /^[\w-]{11}$/.test(id) ? { id, start } : null;
+}
+
+/* Songliste: eine Zeile pro Song:  Link | Titel | Interpret | Album  */
+function parseSongs(text) {
+  const songs = [], errors = [];
+  text.split("\n").forEach((line, i) => {
+    line = line.trim();
+    if (!line || line.startsWith("#")) return;
+    const parts = line.split("|").map(s => s.trim());
+    const yt = parseYouTube(parts[0]);
+    if (!yt) { errors.push(`Zeile ${i + 1}: kein gültiger YouTube-Link`); return; }
+    if (!parts[1]) { errors.push(`Zeile ${i + 1}: Titel fehlt`); return; }
+    songs.push({ url: parts[0], id: yt.id, start: yt.start, title: parts[1] || "", artist: parts[2] || "", album: parts[3] || "" });
+  });
+  return { songs, errors };
+}
+const EXAMPLE = `# Eine Zeile pro Song:  YouTube-Link | Titel | Interpret | Album
+# Mehrere richtige Antworten mit ; trennen (z.B. "Bad Romance; Bad Romans").
+# Startzeit geht über den Link, z.B. ...&t=30
+# https://www.youtube.com/watch?v=XXXXXXXXXXX | Bad Romance | Lady Gaga | The Fame Monster
+`;
+
+/* ---------------- MQTT-Verbindung ---------------- */
+function connect(onConnect) {
+  if (!window.mqtt) {
+    render(el("h1", {}, "Bardcore Quiz"), el("div", { class: "err" }, "Die Netzwerk-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und neu laden."));
+    return null;
+  }
+  const c = mqtt.connect(BROKER, { clientId: "bq_" + rid(12), clean: true, keepalive: 30, reconnectPeriod: 1500, connectTimeout: 10000 });
+  c.on("connect", () => { setStatus(true); onConnect && onConnect(); });
+  c.on("close", () => setStatus(false));
+  c.on("offline", () => setStatus(false));
+  return c;
+}
+const topic = (room, ...rest) => ["bardcorequiz", "v1", room, ...rest].join("/");
+
+/* ======================================================================
+   START
+   ====================================================================== */
+function home() {
+  const room = (params.get("room") || "").toUpperCase();
+  if (room) return playerJoin(room);
+  const saved = load("bq_host");
+  render(
+    el("h1", {}, "🎻 Bardcore Quiz"),
+    el("p", { class: "sub" }, "Erkennt ihr die Lieder hinter den Lauten?"),
+    el("div", { class: "card" },
+      el("h2", {}, "Mitspielen"),
+      el("label", {}, "Raum-Code"),
+      el("input", { id: "code", maxlength: 5, autocapitalize: "characters", placeholder: "z.B. K7QPM", autocomplete: "off" }),
+      el("button", { class: "wide", onclick: () => {
+        const c = document.getElementById("code").value.trim().toUpperCase();
+        if (c.length >= 4) playerJoin(c);
+      } }, "Beitreten")),
+    el("div", { class: "card" },
+      el("h2", {}, "Spiel leiten (Musik-Handy)"),
+      el("p", { class: "muted small" }, "Dieses Handy spielt die Songs ab und zählt die Punkte."),
+      saved && saved.room ? el("button", { class: "wide", onclick: () => hostStart(saved) }, `Laufendes Spiel ${saved.room} fortsetzen`) : null,
+      el("button", { class: "wide " + (saved && saved.room ? "secondary" : ""), onclick: () => hostSetup() }, "Neues Spiel erstellen"))
+  );
+}
+
+/* ======================================================================
+   HOST
+   ====================================================================== */
+let H = null;         // Host-Zustand
+let hostClient = null;
+let ytPlayer = null, ytReady = false, ytPending = null;
+let hostTimer = null, publishTimer = null;
+
+function hostSetup() {
+  const prev = load("bq_host_setup") || {};
+  render(
+    el("h1", {}, "Neues Spiel"),
+    el("div", { class: "card" },
+      el("h2", {}, "Songliste"),
+      el("p", { class: "muted small" }, "Eine Zeile pro Song: ", el("b", {}, "YouTube-Link | Titel | Interpret | Album"), ". Album darf leer bleiben."),
+      el("textarea", { id: "songs", spellcheck: "false", value: prev.text || EXAMPLE }),
+      el("div", { id: "songinfo", class: "small muted" })),
+    el("div", { class: "card" },
+      el("h2", {}, "Punkte"),
+      el("div", { class: "row" },
+        el("div", { class: "grow" }, el("label", {}, "pro richtigem Feld"), el("input", { id: "pts", type: "number", min: 0, value: prev.pts ?? 1 })),
+        el("div", { class: "grow" }, el("label", {}, "Bonus für den Schnellsten"), el("input", { id: "bonus", type: "number", min: 0, value: prev.bonus ?? 1 }))),
+      el("label", { class: "row" }, el("input", { id: "shuffle", type: "checkbox", style: "width:auto", checked: prev.shuffle ?? true }), " Reihenfolge mischen")),
+    el("button", { class: "wide", onclick: create }, "Spiel erstellen"),
+    el("button", { class: "wide secondary", onclick: home }, "Zurück")
+  );
+  const ta = document.getElementById("songs");
+  const info = () => {
+    const { songs, errors } = parseSongs(ta.value);
+    document.getElementById("songinfo").replaceChildren(
+      el("div", {}, `${songs.length} Songs erkannt`),
+      ...errors.map(e => el("div", { class: "bad" }, e)));
+  };
+  ta.addEventListener("input", info); info();
+
+  function create() {
+    const text = ta.value;
+    const { songs } = parseSongs(text);
+    const pts = Math.max(0, +document.getElementById("pts").value || 0);
+    const bonus = Math.max(0, +document.getElementById("bonus").value || 0);
+    const shuffle = document.getElementById("shuffle").checked;
+    save("bq_host_setup", { text, pts, bonus, shuffle });
+    if (!songs.length) { alertBox("Bitte mindestens einen Song eintragen."); return; }
+    if (shuffle) for (let i = songs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [songs[i], songs[j]] = [songs[j], songs[i]]; }
+    hostStart({ room: rid(5), songs, settings: { pts, bonus }, players: {}, order: [], rounds: [], phase: "lobby" });
+  }
+}
+function alertBox(msg) {
+  const box = el("div", { class: "err" }, msg);
+  app.prepend(box); setTimeout(() => box.remove(), 4000);
+  window.scrollTo(0, 0);
+}
+
+function hostStart(state) {
+  H = state;
+  saveHost();
+  hostClient = connect(() => {
+    hostClient.subscribe(topic(H.room, "in"), { qos: 1 });
+    publishState(true);
+  });
+  if (!hostClient) return;
+  hostClient.on("message", (t, payload) => {
+    let m; try { m = JSON.parse(payload.toString()); } catch { return; }
+    if (t === topic(H.room, "in")) hostHandle(m);
+  });
+  hostRender();
+}
+function saveHost() { save("bq_host", H); }
+
+function hostHandle(m) {
+  if (!m || typeof m.pid !== "string" || m.pid.length > 40) return;
+  const pid = m.pid;
+  if (m.type === "join") {
+    const name = String(m.name || "").trim().slice(0, 20);
+    if (!name) return;
+    if (H.players[pid]) { // bekannter Spieler (z.B. nach Neuladen)
+      H.players[pid].name = name;
+    } else {
+      if (H.order.length >= MAX_PLAYERS) return sendTo(pid, { type: "error", msg: `Das Spiel ist voll (max. ${MAX_PLAYERS}).` });
+      if (Object.values(H.players).some(p => p.name.toLowerCase() === name.toLowerCase()))
+        return sendTo(pid, { type: "error", msg: "Diesen Namen gibt es schon. Bitte einen anderen wählen." });
+      H.players[pid] = { name };
+      H.order.push(pid);
+    }
+    changed();
+  } else if (m.type === "guess") {
+    const r = curRound();
+    if (!r || H.phase !== "playing" || !H.players[pid]) return;
+    const f = m.field;
+    if (!r.fields.includes(f)) return;
+    r.guesses[pid] = r.guesses[pid] || {};
+    if (r.guesses[pid][f]) return publishState(); // schon abgegeben – nur bestätigen
+    r.guesses[pid][f] = { v: String(m.value || "").slice(0, 120), ms: Date.now() - r.startedAt };
+    changed();
+  }
+}
+function sendTo(pid, msg) { hostClient && hostClient.publish(topic(H.room, "to", pid), JSON.stringify(msg), { qos: 1 }); }
+function curRound() { return H.rounds[H.rounds.length - 1]; }
+function changed() { saveHost(); publishState(); hostRender(); }
+
+/* Auswertung einer Runde: wer hatte was richtig, wer war am schnellsten, Punkte */
+function evalRound(r) {
+  const song = H.songs[r.songIdx];
+  const res = {}, best = {};
+  for (const pid of H.order) res[pid] = { pts: 0 };
+  for (const f of r.fields) {
+    let fastest = null;
+    for (const pid of H.order) {
+      const g = r.guesses[pid] && r.guesses[pid][f];
+      if (!g) continue;
+      const auto = matches(g.v, song[f]);
+      const ov = r.overrides && r.overrides[pid] && r.overrides[pid][f];
+      const ok = ov == null ? auto : ov;
+      res[pid][f] = { g: g.v, ms: g.ms, ok };
+      if (ok && (!fastest || g.ms < fastest.ms)) fastest = { pid, ms: g.ms };
+    }
+    best[f] = fastest;
+    for (const pid of H.order) {
+      const x = res[pid][f];
+      if (x && x.ok) {
+        x.fast = !!fastest && fastest.pid === pid;
+        res[pid].pts += H.settings.pts + (x.fast ? H.settings.bonus : 0);
+      }
+    }
+  }
+  return { res, best };
+}
+function scores() {
+  const s = {};
+  for (const pid of H.order) s[pid] = 0;
+  for (const r of H.rounds) {
+    if (!r.revealed) continue;
+    const { res } = evalRound(r);
+    for (const pid in res) if (pid in s) s[pid] += res[pid].pts;
+  }
+  return s;
+}
+function firstAlt(s) { return String(s || "").split(";")[0].trim(); }
+
+function publishState(immediate) {
+  if (!hostClient) return;
+  clearTimeout(publishTimer);
+  const go = () => {
+    const sc = scores();
+    const st = {
+      v: 1, phase: H.phase, round: H.rounds.length, total: H.songs.length, max: MAX_PLAYERS,
+      players: H.order.map(id => ({ id, name: H.players[id].name, score: sc[id] || 0 })),
+      cur: null, sent: Date.now()
+    };
+    const r = curRound();
+    if (r && (H.phase === "playing" || H.phase === "reveal")) {
+      const answered = {};
+      for (const pid in r.guesses) { answered[pid] = {}; for (const f in r.guesses[pid]) answered[pid][f] = 1; }
+      st.cur = { fields: r.fields, answered };
+      if (H.phase === "reveal") {
+        const song = H.songs[r.songIdx];
+        const { res, best } = evalRound(r);
+        st.cur.answer = Object.fromEntries(r.fields.map(f => [f, firstAlt(song[f])]));
+        st.cur.res = res; st.cur.best = best;
+      }
+    }
+    hostClient.publish(topic(H.room, "state"), JSON.stringify(st), { qos: 1, retain: true });
+  };
+  if (immediate) go(); else publishTimer = setTimeout(go, 120);
+}
+
+function playerLink() {
+  const u = new URL(location.href.split("?")[0].split("#")[0]);
+  u.searchParams.set("room", H.room);
+  if (BROKER !== DEFAULT_BROKER) u.searchParams.set("broker", BROKER);
+  return u.toString();
+}
+function qrNode(text) {
+  try {
+    const q = qrcode(0, "M"); q.addData(text); q.make();
+    const d = el("div", { class: "qr" });
+    d.innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); // erzeugtes SVG, keine Nutzerdaten
+    return d;
+  } catch { return null; }
+}
+
+function startSong() {
+  const idx = H.rounds.length;
+  if (idx >= H.songs.length) return;
+  const song = H.songs[idx];
+  playSong(song); // direkt im Tipp starten, sonst blockieren Handys oft den Ton
+  const fields = FIELDS.filter(f => song[f]);
+  H.rounds.push({ songIdx: idx, fields, startedAt: Date.now(), guesses: {}, overrides: {}, revealed: false });
+  H.phase = "playing";
+  H.showVideo = false;
+  changed();
+}
+function reveal() {
+  const r = curRound(); if (!r) return;
+  r.revealed = true; H.phase = "reveal"; changed();
+}
+function nextOrEnd() {
+  H.phase = H.rounds.length >= H.songs.length ? "end" : "between";
+  ytCmd("pauseVideo");
+  changed();
+}
+
+/* YouTube IFrame API – ein einziger Player, der über alle Runden bestehen bleibt */
+function ensureYT() {
+  if (ytPlayer) return;
+  if (window.YT && window.YT.Player) return createPlayer();
+  if (document.getElementById("yt-api")) return;
+  window.onYouTubeIframeAPIReady = () => { ytReady = true; createPlayer(); };
+  document.head.append(el("script", { id: "yt-api", src: "https://www.youtube.com/iframe_api" }));
+}
+function createPlayer() {
+  if (ytPlayer) return;
+  const r = curRound();
+  const next = ytPending || (r && (H.phase === "playing" || H.phase === "reveal") ? H.songs[r.songIdx] : H.songs[Math.min(H.rounds.length, H.songs.length - 1)]);
+  const autoplay = !!ytPending;
+  ytPending = null;
+  ytPlayer = new YT.Player("yt", {
+    videoId: next.id,
+    playerVars: { autoplay: autoplay ? 1 : 0, playsinline: 1, start: next.start || 0, controls: 1, rel: 0 },
+    events: {
+      onReady: e => {
+        ytReady = true;
+        if (ytPending) { const s = ytPending; ytPending = null; playSong(s); }
+        else if (autoplay) { try { e.target.playVideo(); } catch {} }
+      },
+      onError: () => document.getElementById("yterr").classList.remove("hidden")
+    }
+  });
+}
+function playSong(song) {
+  document.getElementById("yterr").classList.add("hidden");
+  if (!ytPlayer || !ytReady) { ytPending = song; ensureYT(); return; }
+  ytPlayer.loadVideoById({ videoId: song.id, startSeconds: song.start || 0 });
+  // Startet der Song nicht (z.B. iPhone), Video zeigen, damit man direkt draufdrücken kann
+  setTimeout(() => {
+    let st = -1; try { st = ytPlayer.getPlayerState(); } catch {}
+    if (H && H.phase === "playing" && st !== 1 && st !== 3) {
+      H.showVideo = true; updateVideoBox();
+      const h = document.getElementById("ythint"); h && h.classList.remove("hidden");
+    }
+  }, 3000);
+}
+function ytCmd(cmd, ...a) { try { ytPlayer && ytPlayer[cmd] && ytPlayer[cmd](...a); } catch {} }
+function updateVideoBox() {
+  const box = document.getElementById("ytbox");
+  const ph = H ? H.phase : null;
+  box.classList.toggle("hidden", !(ph === "playing" || ph === "reveal"));
+  document.getElementById("cover").classList.toggle("hidden", !!(H && H.showVideo) || ph === "reveal");
+}
+
+function hostRender() {
+  clearInterval(hostTimer);
+  const ph = H.phase;
+  const sc = scores();
+  if (ph !== "playing") document.getElementById("ythint").classList.add("hidden");
+  updateVideoBox();
+  if (ph !== "end") ensureYT();
+  const head = el("div", { class: "row" },
+    el("div", { class: "grow" }, el("div", { class: "muted small" }, "Raum"), el("div", { class: "big" }, H.room)),
+    el("div", { class: "center" }, el("div", { class: "muted small" }, "Song"), el("div", { class: "big", style: "letter-spacing:0" }, `${H.rounds.length}/${H.songs.length}`)));
+
+  if (ph === "lobby" || ph === "between") {
+    const link = playerLink();
+    document.getElementById("hosthead").replaceChildren(head);
+    const nodes = [];
+    if (ph === "lobby") {
+      nodes.push(el("div", { class: "card center" },
+        el("p", {}, "Scannt den Code oder öffnet den Link:"),
+        qrNode(link),
+        el("p", { class: "small" }, el("a", { href: link, target: "_blank" }, link)),
+        el("button", { class: "secondary small", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(link); } }, "Link kopieren")));
+    }
+    nodes.push(el("div", { class: "card" },
+      el("h2", {}, `Spieler (${H.order.length}/${MAX_PLAYERS})`),
+      H.order.length ? null : el("p", { class: "muted" }, "Noch niemand da …"),
+      el("div", {}, H.order.map(pid => el("span", { class: "pill" }, H.players[pid].name, ph === "lobby" ? el("button", {
+        class: "small secondary", style: "margin-left:6px;padding:0 7px", title: "entfernen",
+        onclick: () => { if (confirm(`${H.players[pid].name} entfernen?`)) { delete H.players[pid]; H.order = H.order.filter(x => x !== pid); changed(); } } }, "×") : null)))));
+    if (ph === "between") nodes.push(leaderboard(sc));
+    nodes.push(el("button", { class: "wide", disabled: !H.order.length || H.rounds.length >= H.songs.length, onclick: startSong }, ph === "lobby" ? "▶ Erster Song" : "▶ Nächster Song"));
+    nodes.push(el("button", { class: "wide secondary", onclick: () => { if (confirm("Spiel beenden und Endstand zeigen?")) { H.phase = "end"; changed(); } } }, "Spiel beenden"));
+    render(...nodes);
+    return;
+  }
+
+  if (ph === "playing" || ph === "reveal") {
+    const r = curRound(); const song = H.songs[r.songIdx];
+    document.getElementById("hosthead").replaceChildren(head);
+    const controls = el("div", { class: "row", style: "margin-top:8px" },
+      el("button", { class: "secondary small", onclick: () => ytCmd("playVideo") }, "▶ Play"),
+      el("button", { class: "secondary small", onclick: () => ytCmd("pauseVideo") }, "⏸ Pause"),
+      el("button", { class: "secondary small", onclick: () => { ytCmd("seekTo", song.start || 0, true); ytCmd("playVideo"); } }, "⏮ Von vorn"),
+      el("a", { class: "btn secondary small", href: song.url, target: "_blank", rel: "noopener" }, "In YouTube öffnen"));
+
+    let body;
+    if (ph === "playing") {
+      const timer = el("div", { class: "timer", id: "timer" }, "0,0 s");
+      hostTimer = setInterval(() => { const t = document.getElementById("timer"); if (t) t.textContent = secs(Date.now() - r.startedAt); }, 100);
+      const tbl = el("table", {},
+        el("tr", {}, el("th", {}, "Spieler"), r.fields.map(f => el("th", {}, FIELD_LABEL[f]))),
+        H.order.map(pid => el("tr", {}, el("td", {}, H.players[pid].name),
+          r.fields.map(f => { const g = r.guesses[pid] && r.guesses[pid][f]; return el("td", { class: "small" }, g ? el("span", { class: "muted" }, "✓ ", secs(g.ms)) : "…"); }))));
+      const total = H.order.length * r.fields.length;
+      const done = Object.values(r.guesses).reduce((a, g) => a + Object.keys(g).length, 0);
+      body = [timer, el("div", { class: "card" }, el("div", { class: "muted small" }, `${done} von ${total} Antworten`), tbl),
+        el("button", { class: "wide", onclick: reveal }, "🔔 Auflösen"),
+        el("button", { class: "wide secondary", onclick: () => { if (confirm("Song überspringen? Es gibt keine Punkte für diese Runde.")) { r.skipped = true; nextOrEnd(); } } }, "Song überspringen")];
+    } else {
+      const { res, best } = evalRound(r);
+      body = [
+        el("div", { class: "card" },
+          el("h2", {}, "Lösung"),
+          r.fields.map(f => el("div", {}, el("span", { class: "muted" }, FIELD_LABEL[f] + ": "), el("b", {}, firstAlt(song[f])),
+            best[f] ? el("span", { class: "fast small" }, `  ⚡ ${H.players[best[f].pid].name} (${secs(best[f].ms)})`) : null))),
+        el("div", { class: "card" },
+          el("p", { class: "muted small" }, "Tippe auf eine Antwort, um richtig/falsch zu korrigieren."),
+          el("table", {},
+            el("tr", {}, el("th", {}, "Spieler"), r.fields.map(f => el("th", {}, FIELD_LABEL[f])), el("th", { class: "num" }, "+")),
+            H.order.map(pid => el("tr", {}, el("td", {}, H.players[pid].name),
+              r.fields.map(f => {
+                const x = res[pid][f];
+                if (!x) return el("td", { class: "muted" }, "–");
+                return el("td", { class: "guess toggle small " + (x.ok ? "ok" : "bad"), onclick: () => {
+                  r.overrides[pid] = r.overrides[pid] || {}; r.overrides[pid][f] = !x.ok; changed(); } },
+                  (x.ok ? "✓ " : "✗ ") + x.g, el("br"), el("span", { class: "muted" }, secs(x.ms)), x.fast ? el("span", { class: "fast" }, " ⚡") : null);
+              }),
+              el("td", { class: "num" }, "+" + res[pid].pts))))),
+        leaderboard(sc),
+        el("button", { class: "wide", onclick: nextOrEnd }, H.rounds.length >= H.songs.length ? "🏆 Endstand zeigen" : "Weiter")];
+    }
+    render(controls, ...body);
+    return;
+  }
+
+  if (ph === "end") {
+    ytCmd("pauseVideo");
+    document.getElementById("hosthead").replaceChildren();
+    render(el("h1", {}, "🏆 Endstand"), podium(sc), leaderboard(sc),
+      el("button", { class: "wide secondary", onclick: () => { H.phase = "between"; changed(); } }, "Zurück zum Spiel"),
+      el("button", { class: "wide danger", onclick: () => { if (confirm("Spiel wirklich schließen? Der Spielstand wird gelöscht.")) {
+        hostClient.publish(topic(H.room, "state"), "", { retain: true, qos: 1 });
+        localStorage.removeItem("bq_host"); setTimeout(() => location.href = location.pathname, 400); } } }, "Spiel schließen"));
+  }
+}
+
+function ranking(players) {
+  return [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+function leaderboard(sc, meId) {
+  const list = Array.isArray(sc) ? sc : H.order.map(id => ({ id, name: H.players[id].name, score: sc[id] || 0 }));
+  const rk = ranking(list);
+  let place = 0, last = null;
+  return el("div", { class: "card" }, el("h2", {}, "Punktestand"),
+    el("table", {}, rk.map((p, i) => {
+      if (p.score !== last) { place = i + 1; last = p.score; }
+      return el("tr", { style: p.id === meId ? "color:var(--gold);font-weight:bold" : null },
+        el("td", { style: "width:2.5em" }, place + "."), el("td", {}, p.name), el("td", { class: "num" }, p.score));
+    })));
+}
+function podium(sc) {
+  const list = Array.isArray(sc) ? sc : H.order.map(id => ({ id, name: H.players[id].name, score: sc[id] || 0 }));
+  const rk = ranking(list).slice(0, 3);
+  const medal = ["🥇", "🥈", "🥉"];
+  return el("ol", { class: "podium center", style: "list-style:none;padding:0" }, rk.map((p, i) => el("li", {}, `${medal[i]} ${p.name} – ${p.score} Punkte`)));
+}
+
+/* ======================================================================
+   SPIELER
+   ====================================================================== */
+let P = null, pClient = null, pState = null, pJoinTimer = null;
+
+function playerJoin(room) {
+  const saved = load("bq_player_" + room);
+  render(
+    el("h1", {}, "🎻 Bardcore Quiz"),
+    el("p", { class: "sub" }, "Raum ", el("b", {}, room)),
+    el("div", { class: "card" },
+      el("label", {}, "Dein Name"),
+      el("input", { id: "name", maxlength: 20, autocomplete: "off", value: saved ? saved.name : "" }),
+      el("div", { id: "joinerr" }),
+      el("button", { class: "wide", id: "joinbtn", onclick: go }, "Los geht's")));
+  document.getElementById("name").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  if (saved && saved.name) go();
+
+  function go() {
+    const name = document.getElementById("name").value.trim().slice(0, 20);
+    if (!name) return;
+    P = { room, pid: (saved && saved.pid) || rid(10), name, guesses: (saved && saved.guesses) || {}, guessRound: saved && saved.guessRound };
+    save("bq_player_" + room, P);
+    document.getElementById("joinbtn").disabled = true;
+    document.getElementById("joinbtn").textContent = "Verbinde …";
+    startPlayer();
+  }
+}
+
+function startPlayer() {
+  if (pClient) { pClient.end(true); pClient = null; }
+  pClient = connect(() => {
+    pClient.subscribe([topic(P.room, "state"), topic(P.room, "to", P.pid)], { qos: 1 });
+    sendJoin();
+  });
+  if (!pClient) return;
+  pClient.on("message", (t, payload) => {
+    const s = payload.toString();
+    if (t === topic(P.room, "to", P.pid)) {
+      let m; try { m = JSON.parse(s); } catch { return; }
+      if (m.type === "error") {
+        clearInterval(pJoinTimer); pClient.end(true); pClient = null;
+        localStorage.removeItem("bq_player_" + P.room);
+        playerJoin(P.room);
+        const box = document.getElementById("joinerr"); box && box.replaceChildren(el("div", { class: "err" }, m.msg));
+      }
+      return;
+    }
+    if (t === topic(P.room, "state")) {
+      if (!s) { pState = null; playerRender(); return; }
+      try { pState = JSON.parse(s); } catch { return; }
+      onPlayerState();
+    }
+  });
+  clearInterval(pJoinTimer);
+  pJoinTimer = setInterval(() => { if (!isIn()) sendJoin(); else retryGuesses(); }, 3000);
+  playerRender();
+}
+function sendJoin() { pClient && pClient.connected && pClient.publish(topic(P.room, "in"), JSON.stringify({ type: "join", pid: P.pid, name: P.name }), { qos: 1 }); }
+function isIn() { return pState && pState.players && pState.players.some(p => p.id === P.pid); }
+function savePlayer() { save("bq_player_" + P.room, P); }
+
+function onPlayerState() {
+  if (pState.round !== P.guessRound) { P.guessRound = pState.round; P.guesses = {}; P.roundSeen = Date.now(); savePlayer(); }
+  playerRender();
+}
+function retryGuesses() {
+  if (!pState || pState.phase !== "playing" || !pState.cur) return;
+  const mine = pState.cur.answered[P.pid] || {};
+  for (const f in P.guesses) if (!mine[f]) sendGuess(f, P.guesses[f]);
+}
+function sendGuess(f, v) {
+  pClient && pClient.publish(topic(P.room, "in"), JSON.stringify({ type: "guess", pid: P.pid, field: f, value: v }), { qos: 1 });
+}
+
+function lockStatus(acked) { return acked ? el("span", { class: "ok small" }, "✓ abgegeben") : el("span", { class: "muted small" }, "wird gesendet …"); }
+function othersPills(cur) {
+  return pState.players.map(p => { const n = Object.keys(cur.answered[p.id] || {}).length;
+    return el("span", { class: "pill" }, p.name, " ", "●".repeat(n) + "○".repeat(cur.fields.length - n)); });
+}
+let pTimerIv = null;
+function playerRender(force) {
+  if (!(pState && pState.phase === "playing")) { clearInterval(pTimerIv); app.dataset.view = ""; }
+  const header = el("div", { class: "row" },
+    el("div", { class: "grow" }, el("div", { class: "muted small" }, "Du bist"), el("div", { style: "font-size:1.3rem;color:var(--gold)" }, P.name)),
+    pState && pState.round ? el("div", { class: "center" }, el("div", { class: "muted small" }, "Song"), el("div", { style: "font-size:1.3rem" }, `${pState.round}/${pState.total}`)) : null,
+    myScore() != null ? el("div", { class: "center", style: "margin-left:14px" }, el("div", { class: "muted small" }, "Punkte"), el("div", { style: "font-size:1.3rem" }, myScore())) : null);
+
+  if (!pState) return render(header, el("div", { class: "card center" }, el("p", {}, "Suche das Spiel …"),
+    el("p", { class: "muted small" }, "Läuft das Spiel auf dem Musik-Handy? Stimmt der Raum-Code?"),
+    el("button", { class: "secondary small", onclick: leave }, "Anderer Name / Raum")));
+  if (!isIn()) return render(header, el("div", { class: "card center" }, el("p", {}, "Melde dich an …")));
+
+  const ph = pState.phase;
+  if (ph === "lobby" || ph === "between") {
+    return render(header,
+      el("div", { class: "card center" }, el("div", { class: "note", style: "font-size:3rem" }, "🪕"),
+        el("p", {}, ph === "lobby" ? "Du bist dabei! Warte, bis der erste Song startet." : "Gleich geht's weiter …")),
+      ph === "lobby" ? el("div", { class: "card" }, el("h2", {}, `Mitspieler (${pState.players.length})`), pState.players.map(p => el("span", { class: "pill" }, p.name)))
+        : leaderboard(pState.players, P.pid));
+  }
+  if (ph === "playing") {
+    const cur = pState.cur, mine = cur.answered[P.pid] || {};
+    const view = "play" + pState.round;
+    if (!force && app.dataset.view === view) {
+      // nur Live-Teile aktualisieren, damit die Tastatur offen bleibt
+      document.getElementById("phead").replaceChildren(header);
+      for (const f of cur.fields) { const st = document.getElementById("st_" + f); if (st) st.replaceChildren(lockStatus(mine[f])); }
+      document.getElementById("others").replaceChildren(...othersPills(cur));
+      return;
+    }
+    const timer = el("div", { class: "timer", id: "ptimer" }, "");
+    const t0 = P.roundSeen || Date.now();
+    const tick = () => { const t = document.getElementById("ptimer"); if (t) t.textContent = secs(Date.now() - t0); };
+    clearInterval(pTimerIv); pTimerIv = setInterval(tick, 100); tick();
+    const inputs = cur.fields.map(f => {
+      if (P.guesses[f] != null) {
+        return el("div", { class: "field" }, el("label", {}, FIELD_LABEL[f]),
+          el("div", { class: "locked" }, P.guesses[f], " ", el("span", { id: "st_" + f }, lockStatus(mine[f]))));
+      }
+      const inp = el("input", { id: "in_" + f, autocomplete: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "send", placeholder: FIELD_LABEL[f] + " …" });
+      const submit = () => {
+        const v = inp.value.trim(); if (!v) return;
+        P.guesses[f] = v; savePlayer(); sendGuess(f, v); playerRender(true);
+        const next = cur.fields.find(x => P.guesses[x] == null);
+        const ni = next && document.getElementById("in_" + next); ni && ni.focus();
+      };
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+      return el("div", { class: "field" }, el("label", {}, FIELD_LABEL[f]), el("div", { class: "row" }, inp, el("button", { onclick: submit }, "OK")));
+    });
+    const typed = {}; cur.fields.forEach(f => { const i = document.getElementById("in_" + f); if (i) typed[f] = i.value; });
+    render(el("div", { id: "phead" }, header), timer, el("div", { class: "card" },
+      el("p", { class: "muted small", style: "margin-top:0" }, "Jedes Feld einzeln abschicken. Wer zuerst richtig liegt, kriegt den Bonus ⚡. Abgeschickt ist abgeschickt!"),
+      inputs),
+      el("div", { class: "card small" }, el("div", { class: "muted" }, "Schon abgegeben:"), el("div", { id: "others" }, othersPills(cur))));
+    app.dataset.view = view;
+    for (const f in typed) { const i = document.getElementById("in_" + f); if (i) i.value = typed[f]; }
+    return;
+  }
+  if (ph === "reveal") {
+    const cur = pState.cur, me = cur.res[P.pid] || { pts: 0 };
+    const name = id => (pState.players.find(p => p.id === id) || {}).name || "?";
+    return render(header,
+      el("div", { class: "card" }, el("h2", {}, "Lösung"),
+        cur.fields.map(f => {
+          const x = me[f];
+          return el("div", { class: "field" }, el("div", { class: "muted small" }, FIELD_LABEL[f]),
+            el("div", { style: "font-size:1.2rem" }, el("b", {}, cur.answer[f])),
+            x ? el("div", { class: "small " + (x.ok ? "ok" : "bad") }, (x.ok ? "✓ " : "✗ ") + "Du: " + x.g + " (" + secs(x.ms) + ")", x.fast ? el("span", { class: "fast" }, " ⚡ Schnellste/r!") : null)
+              : el("div", { class: "small muted" }, "Keine Antwort"),
+            cur.best[f] ? el("div", { class: "small fast" }, `⚡ Am schnellsten: ${name(cur.best[f].pid)} (${secs(cur.best[f].ms)})`) : null);
+        }),
+        el("p", { class: "center", style: "font-size:1.4rem" }, "+" + me.pts + " Punkte")),
+      leaderboard(pState.players, P.pid));
+  }
+  if (ph === "end") {
+    return render(header, el("h1", {}, "🏆 Endstand"), podium(pState.players), leaderboard(pState.players, P.pid));
+  }
+}
+function myScore() { if (!pState || !pState.players) return null; const me = pState.players.find(p => p.id === P.pid); return me ? me.score : null; }
+function leave() {
+  clearInterval(pJoinTimer); pClient && pClient.end(true); pClient = null;
+  localStorage.removeItem("bq_player_" + P.room);
+  location.href = location.pathname;
+}
+
+home();
+</script>
+</body>
+</html>
